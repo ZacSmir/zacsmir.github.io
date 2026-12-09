@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening</title>
+<style>
+  :root { --page: #f9f9f9; --surface: #fff; --ink: #191919; --muted: #666; --rule: #e7e7e7; --axis: #c2c2c2;
+          --bar: #257de0; --spotify: #84b9f3; --hover: #f2f2f2; }
+  @media (prefers-color-scheme: dark) {
+    :root { --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c; --rule: #303030; --axis: #474747;
+            --bar: #338ced; --spotify: #0f4a96; --hover: #262626; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 28px 24px 60px; }
+  .back { text-align: right; margin-bottom: 8px; }
+  .back a { color: var(--bar); text-decoration: none; font-size: 13px; }
+  .back a:hover { text-decoration: underline; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0; }
+  h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; }
+  .muted { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 6px; }
+  .years button, .sort button { color: var(--muted); padding: 2px 4px; border-radius: 4px; }
+  .years button[aria-pressed="true"], .sort button[aria-pressed="true"] { color: var(--ink); background: var(--rule); }
+  #totals { margin-bottom: 22px; }
+
+  .search { position: relative; width: min(420px, 100%); }
+  .search input { width: 100%; }
+  #results { position: absolute; z-index: 2; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px 0; list-style: none;
+             background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .12); }
+  #results li { padding: 5px 10px; cursor: pointer; }
+  #results li[aria-selected="true"] { background: var(--hover); }
+  .path { font-size: 12px; color: var(--muted); }
+
+  .card { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px; }
+  #detail { margin-bottom: 22px; }
+  #detail .top { display: flex; justify-content: space-between; gap: 12px; }
+  #detail h2 { font-size: 18px; margin: 0; }
+  #close { font-size: 20px; line-height: 1; color: var(--muted); }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 14px 0 18px; }
+  .stats b { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 12px; color: var(--muted); }
+  .stats:empty { display: none; }
+
+  .chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--axis); }
+  .chart div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; outline: none; }
+  .chart i { display: block; width: 100%; background: var(--bar); border-radius: 4px 4px 0 0; }
+  .chart div:hover i, .chart div:focus i { filter: brightness(1.15); }
+  /* A bar is its Spotify part stacked on its Apple part, with a 2px gap between them */
+  .chart i.sp { background: var(--spotify); }
+  .chart i.sp:not(:last-child) { border-bottom: 2px solid var(--surface); }
+  .chart i.sp + i { border-radius: 0; }
+  .chart-head { display: flex; justify-content: space-between; gap: 12px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+                         margin-right: 5px; vertical-align: -1px; background: var(--bar); }
+  .legend span.sp::before { background: var(--spotify); }
+  .ticks { display: flex; gap: 2px; font-size: 11px; color: var(--muted); height: 16px; }
+  .ticks span { flex: 1; text-align: center; white-space: nowrap; overflow: visible; }
+  #readout { font-size: 12px; min-height: 18px; margin-bottom: 4px; }
+  .parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-top: 18px; }
+
+  .lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  @media (max-width: 860px) { .lists { grid-template-columns: 1fr; } }
+  ol { list-style: none; margin: 0; padding: 0; }
+  ol li { display: grid; grid-template-columns: 2.2em 1fr auto; gap: 8px; padding: 5px 6px; border-top: 1px solid var(--rule);
+          cursor: pointer; border-radius: 4px; }
+  ol li:hover { background: var(--hover); }
+  ol li .rank { color: var(--muted); font-variant-numeric: tabular-nums; }
+  ol li .name { overflow: hidden; }
+  .more { margin-top: 8px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="back"><a href="../projects.html">Return to Projects</a></nav>
+  <header>
+    <h1>Listening</h1>
+    <div class="search">
+      <input id="q" type="search" placeholder="Search an artist, album or song" autocomplete="off"
+             role="combobox" aria-expanded="false" aria-controls="results">
+      <ul id="results" role="listbox" hidden></ul>
+    </div>
+  </header>
+
+  <div class="controls">
+    <label>From <input id="from" type="date"></label>
+    <label>to <input id="to" type="date"></label>
+    <div class="years" id="years"></div>
+    <div class="sort">Sort by
+      <button data-by="sec" aria-pressed="true">minutes</button>
+      <button data-by="n" aria-pressed="false">listens</button>
+    </div>
+  </div>
+  <div id="totals" class="muted"></div>
+
+  <section id="detail" class="card"></section>
+
+  <div class="lists">
+    <section><h2>Artists</h2><ol id="artist"></ol><button class="more" data-type="artist">Show more</button></section>
+    <section><h2>Albums</h2><ol id="album"></ol><button class="more" data-type="album">Show more</button></section>
+    <section><h2>Songs</h2><ol id="song"></ol><button class="more" data-type="song">Show more</button></section>
+  </div>
+</main>
+
+<script src="data.js"></script>
+<script>
+// Data (data.js, from make_data.R): a song has its own artist and album, and an album belongs to one artist, or to
+// "Various artists" (-1) if you marked it as one album. So the three entities are artist, artist-album (or
+// various-artists album) and artist-album-song. Plays are one row per song per day and source: seconds played,
+// listens, and spotify (1 = a Spotify listen, 0 = Apple).
+const { artists: A, albums: L, songs: S, plays: P } = DATA;
+const DAY0 = Date.parse(DATA.start + "T00:00Z");
+const dayOf = date => Math.round((Date.parse(date + "T00:00Z") - DAY0) / 864e5);
+const LAST = dayOf(DATA.end);
+const DATES = Array.from({ length: LAST + 1 }, (_, d) => new Date(DAY0 + d * 864e5).toISOString().slice(0, 10));
+const dateOf = day => DATES[day];
+const fmt = x => Math.round(x).toLocaleString();
+const $ = id => document.getElementById(id);
+
+const state = { from: 0, to: LAST, by: "sec", shown: { artist: 50, album: 50, song: 50 }, sel: null };
+
+// An entity is {type, i}, or {type: "all"} for all listening. Its name, the path above it, and whether it owns a song
+const ALL = { type: "all" };
+const artistOf = s => S.artist[s];
+const albumArtist = l => L.artist[l] < 0 ? "Various artists" : A[L.artist[l]];
+const name = e => e.type === "all" ? "All listening" : e.type === "artist" ? A[e.i] : e.type === "album" ? L.name[e.i] : S.name[e.i];
+const path = e => e.type === "all" || e.type === "artist" ? "" : e.type === "album" ? albumArtist(e.i) : A[artistOf(e.i)] + " › " + L.name[S.album[e.i]];
+const owns = (e, s) => e.type === "all" || (e.type === "song" ? s === e.i : e.type === "album" ? S.album[s] === e.i : artistOf(s) === e.i);
+const unit = () => state.by === "sec" ? "minutes" : "listens";
+const value = (sec, n) => state.by === "sec" ? sec / 60 : n;
+
+// Totals per entity in the date range
+function sums() {
+  const make = len => ({ sec: new Float64Array(len), n: new Float64Array(len) });
+  const t = { song: make(S.name.length), album: make(L.name.length), artist: make(A.length), spotify: { sec: 0, n: 0 } };
+  for (let i = 0; i < P.day.length; i++) {
+    if (P.day[i] < state.from || P.day[i] > state.to) continue;
+    t.song.sec[P.song[i]] += P.sec[i]; t.song.n[P.song[i]] += P.n[i];
+    if (P.spotify[i]) { t.spotify.sec += P.sec[i]; t.spotify.n += P.n[i]; }
+  }
+  for (let s = 0; s < S.name.length; s++) {
+    const l = S.album[s], a = S.artist[s];
+    t.album.sec[l] += t.song.sec[s]; t.album.n[l] += t.song.n[s];
+    t.artist.sec[a] += t.song.sec[s]; t.artist.n[a] += t.song.n[s];
+  }
+  return t;
+}
+
+// A ranked list of entities; clicking one opens it
+function fill(ol, type, idx, t, limit) {
+  ol.replaceChildren();
+  idx.slice(0, limit).forEach((i, r) => {
+    const e = { type, i }, li = document.createElement("li");
+    li.innerHTML = '<span class="rank"></span><span class="name"><span></span><div class="path"></div></span><span class="num"></span>';
+    li.children[0].textContent = r + 1;
+    li.children[1].children[0].textContent = name(e);
+    li.children[1].children[1].textContent = path(e);
+    li.children[2].textContent = fmt(value(t.sec[i], t.n[i]));
+    li.title = `${fmt(t.sec[i] / 60)} minutes · ${fmt(t.n[i])} listens`;
+    li.onclick = () => openEntity(e);
+    ol.appendChild(li);
+  });
+}
+const ranked = (t, keep = () => true) =>
+  [...t.sec.keys()].filter(i => t.sec[i] > 0 && keep(i)).sort((x, y) => value(t.sec[y], t.n[y]) - value(t.sec[x], t.n[x]));
+
+function render() {
+  const t = sums();
+  for (const type of ["artist", "album", "song"]) {
+    const idx = ranked(t[type]);
+    fill($(type), type, idx, t[type], state.shown[type]);
+    document.querySelector(`.more[data-type="${type}"]`).hidden = idx.length <= state.shown[type];
+  }
+  const secs = t.artist.sec.reduce((a, b) => a + b, 0), n = t.artist.n.reduce((a, b) => a + b, 0);
+  $("totals").textContent = `${fmt(secs / 3600)} hours · ${fmt(n)} listens · ${fmt(t.artist.sec.filter(x => x > 0).length)} artists`
+    + ` · ${Math.round(100 * value(t.spotify.sec, t.spotify.n) / (value(secs, n) || 1))}% on Spotify · ${unit()} shown`;
+  $("from").value = dateOf(state.from); $("to").value = dateOf(state.to);
+  document.querySelectorAll("#years button").forEach(b => b.setAttribute("aria-pressed", b.dataset.from == state.from && b.dataset.to == state.to));
+  document.querySelectorAll(".sort button").forEach(b => b.setAttribute("aria-pressed", b.dataset.by === state.by));
+  detail(state.sel || ALL, t);
+}
+
+// The detail card: totals, a chart over time (years, or months for two years or less), and what it is made of.
+// With nothing selected it shows only the chart, for all listening.
+function detail(e, t) {
+  const card = $("detail"), byMonth = state.to - state.from <= 731;
+  let sec = 0, n = 0, ssec = 0, sn = 0, first = null, last = null;
+  const days = new Set(), buckets = new Map();
+  for (let i = 0; i < P.day.length; i++) {
+    const d = P.day[i];
+    if (d < state.from || d > state.to || !owns(e, P.song[i])) continue;
+    sec += P.sec[i]; n += P.n[i]; days.add(d);
+    if (P.spotify[i]) { ssec += P.sec[i]; sn += P.n[i]; }
+    first = first === null ? d : Math.min(first, d); last = last === null ? d : Math.max(last, d);
+    const k = dateOf(d).slice(0, byMonth ? 7 : 4), b = buckets.get(k) || { sec: 0, n: 0, ssec: 0, sn: 0 };
+    b.sec += P.sec[i]; b.n += P.n[i]; buckets.set(k, b);
+    if (P.spotify[i]) { b.ssec += P.sec[i]; b.sn += P.n[i]; }
+  }
+  card.hidden = false;
+  card.innerHTML = `<div class="top"><div><h2></h2><div class="path"></div></div><button id="close" aria-label="Close">×</button></div>
+    <div class="stats"></div><div class="chart-head"><div id="readout" class="muted"></div>
+    <div class="legend"><span>Apple Music</span><span class="sp">Spotify</span></div></div><div class="chart"></div><div class="ticks"></div><div class="parts"></div>`;
+  card.querySelector("h2").textContent = name(e);
+  card.querySelector(".path").textContent = e.type === "artist" ? "Artist" : path(e);
+  $("close").hidden = e === ALL;
+  $("close").onclick = () => { state.sel = null; render(); };
+  if (!days.size) { card.querySelector(".stats").textContent = "No plays in this date range."; return; }
+
+  const stats = e === ALL ? [] : [[fmt(sec / 60), "minutes"], [fmt(n), "listens"], [fmt(days.size), "days played"],
+                 [Math.round(100 * value(ssec, sn) / (value(sec, n) || 1)) + "%", "on Spotify"],
+                 [dateOf(first), "first played"], [dateOf(last), "last played"]];
+  for (const [v, k] of stats) {
+    const s = document.createElement("div"); s.innerHTML = "<b></b><span></span>";
+    s.children[0].textContent = v; s.children[1].textContent = k; card.querySelector(".stats").appendChild(s);
+  }
+
+  // Every year (or month) in the range, empty ones included
+  const keys = [];
+  for (let y = +dateOf(state.from).slice(0, 4); y <= +dateOf(state.to).slice(0, 4); y++)
+    if (!byMonth) keys.push(String(y));
+    else for (let m = 1; m <= 12; m++) {
+      const k = `${y}-${String(m).padStart(2, "0")}`;
+      if (k >= dateOf(state.from).slice(0, 7) && k <= dateOf(state.to).slice(0, 7)) keys.push(k);
+    }
+  // Each bucket's total and its Spotify part
+  const vals = keys.map(k => { const b = buckets.get(k) || { sec: 0, n: 0, ssec: 0, sn: 0 }; return [value(b.sec, b.n), value(b.ssec, b.sn)]; });
+  const max = Math.max(...vals.map(v => v[0])) || 1, every = Math.ceil(keys.length / 12);
+  const chart = card.querySelector(".chart"), ticks = card.querySelector(".ticks"), readout = $("readout");
+  const show = (k, [v, sv]) => readout.textContent = `${fmt(v)} ${unit()} · ${k} · Apple ${fmt(v - sv)} · Spotify ${fmt(sv)}`;
+  const segment = (cls, v) => { const i = document.createElement("i"); i.className = cls; i.style.height = (100 * v / max) + "%"; return i; };
+  readout.textContent = `${unit()} by ${byMonth ? "month" : "year"} (hover a bar)`;
+  keys.forEach((k, j) => {
+    const col = document.createElement("div"), tick = document.createElement("span"), [v, sv] = vals[j];
+    col.tabIndex = 0; col.setAttribute("aria-label", `${k}: ${fmt(v)} ${unit()}, ${fmt(sv)} of them on Spotify`);
+    col.onmouseenter = col.onfocus = () => show(k, vals[j]);
+    if (sv > 0) col.appendChild(segment("sp", sv));
+    if (v - sv > 0) col.appendChild(segment("", v - sv));
+    chart.appendChild(col);
+    tick.textContent = j % every ? "" : (byMonth ? k.slice(2).replace("-", "/") : k);
+    ticks.appendChild(tick);
+  });
+
+  // What it is made of: an artist's albums and songs, an album's songs
+  const parts = card.querySelector(".parts");
+  const part = (title, type, keep, limit, totals = t[type]) => {
+    const idx = ranked(totals, keep);
+    if (!idx.length) return;
+    const s = document.createElement("section"), ol = document.createElement("ol");
+    s.innerHTML = "<h2></h2>"; s.firstChild.textContent = `${title} · ${unit()}`;
+    fill(ol, type, idx, totals, limit); s.appendChild(ol); parts.appendChild(s);
+  };
+  if (e.type === "artist") {
+    // Its albums, counting only its own songs (a various-artists album shows just its part)
+    const own = { sec: new Float64Array(L.name.length), n: new Float64Array(L.name.length) };
+    S.artist.forEach((a, s) => { if (a === e.i) { own.sec[S.album[s]] += t.song.sec[s]; own.n[S.album[s]] += t.song.n[s]; } });
+    part("Albums", "album", () => true, 10, own);
+    part("Songs", "song", s => artistOf(s) === e.i, 10);
+  }
+  if (e.type === "album") part("Songs", "song", s => S.album[s] === e.i, 100);
+}
+function openEntity(e) { state.sel = e; render(); $("detail").scrollIntoView({ behavior: "smooth", block: "start" }); }
+
+// Search: every word must appear in the entity's artist / album / song; its own name matching first, then most played
+const plain = x => x.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const total = { artist: new Float64Array(A.length), album: new Float64Array(L.name.length), song: new Float64Array(S.name.length) };
+for (let i = 0; i < P.day.length; i++) total.song[P.song[i]] += P.sec[i];
+S.name.forEach((_, s) => { total.album[S.album[s]] += total.song[s]; total.artist[artistOf(s)] += total.song[s]; });
+const index = [
+  ...A.map((_, i) => ({ type: "artist", i })), ...L.name.map((_, i) => ({ type: "album", i })), ...S.name.map((_, i) => ({ type: "song", i }))
+].map(e => ({ e, own: plain(name(e)), all: plain(name(e) + " " + path(e)), total: total[e.type][e.i] }));
+
+let hits = [], cursor = -1;
+function search() {
+  const q = plain($("q").value.trim()), words = q.split(/\s+/);
+  hits = !q ? [] : index.filter(x => words.every(w => x.all.includes(w)))
+    .map(x => ({ ...x, score: x.own.startsWith(q) ? 0 : x.own.includes(q) ? 1 : 2 }))
+    .sort((a, b) => a.score - b.score || b.total - a.total).slice(0, 12);
+  cursor = hits.length ? 0 : -1;
+  const ul = $("results");
+  ul.replaceChildren();
+  hits.forEach((h, j) => {
+    const li = document.createElement("li");
+    li.setAttribute("role", "option");
+    li.innerHTML = '<div></div><div class="path"></div>';
+    li.children[0].textContent = name(h.e);
+    li.children[1].textContent = h.e.type === "artist" ? "Artist" : path(h.e);
+    li.onmousedown = ev => { ev.preventDefault(); pick(j); };
+    ul.appendChild(li);
+  });
+  ul.hidden = !hits.length; $("q").setAttribute("aria-expanded", !ul.hidden);
+  mark();
+}
+const mark = () => [...$("results").children].forEach((li, j) => li.setAttribute("aria-selected", j === cursor));
+function pick(j) { $("q").value = ""; $("results").hidden = true; openEntity(hits[j].e); }
+$("q").oninput = search;
+$("q").onkeydown = ev => {
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+    ev.preventDefault();
+    if (hits.length) cursor = (cursor + (ev.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length;
+    mark();
+  } else if (ev.key === "Enter" && cursor >= 0) pick(cursor);
+  else if (ev.key === "Escape") $("results").hidden = true;
+};
+$("q").onblur = () => $("results").hidden = true;
+$("q").onfocus = () => { if (hits.length) $("results").hidden = false; };
+
+// Date range: the two inputs, or a whole year
+for (const el of [$("from"), $("to")]) {
+  el.min = DATA.start; el.max = DATA.end;
+  el.onchange = () => {
+    const f = dayOf($("from").value || DATA.start), t = dayOf($("to").value || DATA.end);
+    state.from = Math.max(0, Math.min(f, t)); state.to = Math.min(LAST, Math.max(f, t)); render();
+  };
+}
+const yearButton = (label, from, to) => {
+  const b = document.createElement("button");
+  b.textContent = label; b.dataset.from = from; b.dataset.to = to;
+  b.onclick = () => { state.from = from; state.to = to; render(); };
+  $("years").appendChild(b);
+};
+yearButton("All", 0, LAST);
+for (let y = +DATA.start.slice(0, 4); y <= +DATA.end.slice(0, 4); y++)
+  yearButton(y, Math.max(0, dayOf(`${y}-01-01`)), Math.min(LAST, dayOf(`${y}-12-31`)));
+
+document.querySelectorAll(".sort button").forEach(b => b.onclick = () => { state.by = b.dataset.by; render(); });
+document.querySelectorAll(".more").forEach(b => b.onclick = () => { state.shown[b.dataset.type] += 50; render(); });
+render();
+</script>
+</body>
+</html>
